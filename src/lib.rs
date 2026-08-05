@@ -6,6 +6,8 @@ mod descriptor;
 mod protocol;
 mod transport;
 
-pub use client::{Client, ClientError, DEFAULT_SOCKET_PATH, ScopeChange, TransportStage};
+pub use client::{
+    BrowserFillResult, Client, ClientError, DEFAULT_SOCKET_PATH, ScopeChange, TransportStage,
+};
 pub use descriptor::{DescriptorError, SealedDescriptor};
 pub use protocol::{BrokerErrorCode, PROTOCOL_VERSION};

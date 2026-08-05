@@ -7,8 +7,9 @@ use thiserror::Error;
 
 use crate::descriptor::{DescriptorError, SealedDescriptor};
 use crate::protocol::{
-    BrokerErrorCode, MYSQL_CONFIG_REQUEST_ID, PROTOCOL_VERSION, ProtocolRequest, ProtocolResponse,
-    ResponsePayload, SIMPLEFIN_TOKEN_REQUEST_ID, UNLOCK_REQUEST_ID,
+    BROWSER_FILL_REQUEST_ID, BrokerErrorCode, MYSQL_CONFIG_REQUEST_ID, PROTOCOL_VERSION,
+    ProtocolRequest, ProtocolResponse, ResponsePayload, SIMPLEFIN_TOKEN_REQUEST_ID,
+    UNLOCK_REQUEST_ID,
 };
 use crate::transport::{read_framed_response, read_plain_response, send_request};
 
@@ -63,6 +64,11 @@ pub struct ScopeChange {
     pub scopes: Vec<String>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BrowserFillResult {
+    pub filled_count: usize,
+}
+
 pub struct Client {
     socket: PathBuf,
 }
@@ -96,7 +102,8 @@ impl Client {
             ResponsePayload::Unlocked { scopes } => Ok(ScopeChange { scopes }),
             ResponsePayload::Error(error) => Err(map_broker_error(error.code)),
             ResponsePayload::MysqlConfigReady { .. }
-            | ResponsePayload::SimplefinTokenReady { .. } => Err(ClientError::Protocol),
+            | ResponsePayload::SimplefinTokenReady { .. }
+            | ResponsePayload::BrowserFilled { .. } => Err(ClientError::Protocol),
         }
     }
 
@@ -130,6 +137,33 @@ impl Client {
         let (encoded_response, descriptors) = read_framed_response(&stream)?;
         let payload = decode_response(&encoded_response, SIMPLEFIN_TOKEN_REQUEST_ID)?;
         validate_descriptor_response(payload, descriptors, DescriptorOperation::SimplefinToken)
+    }
+
+    /// Requests broker-mediated filling of the registered browser credential.
+    ///
+    /// # Errors
+    ///
+    /// Returns a transport or protocol error, or a typed broker rejection.
+    pub fn request_browser_fill(
+        &self,
+        scope: &str,
+        target_id: &str,
+    ) -> Result<BrowserFillResult, ClientError> {
+        let request = ProtocolRequest::browser_fill(scope, target_id);
+        let encoded = encode_request(&request)?;
+        let stream = send_request(&self.socket, &encoded)?;
+        let encoded_response = read_plain_response(stream)?;
+        let payload = decode_response(&encoded_response, BROWSER_FILL_REQUEST_ID)?;
+
+        match payload {
+            ResponsePayload::BrowserFilled { filled_count } => {
+                Ok(BrowserFillResult { filled_count })
+            }
+            ResponsePayload::Error(error) => Err(map_broker_error(error.code)),
+            ResponsePayload::Unlocked { .. }
+            | ResponsePayload::MysqlConfigReady { .. }
+            | ResponsePayload::SimplefinTokenReady { .. } => Err(ClientError::Protocol),
+        }
     }
 }
 

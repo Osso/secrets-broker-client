@@ -5,6 +5,7 @@ pub const PROTOCOL_VERSION: u16 = 1;
 pub(crate) const UNLOCK_REQUEST_ID: &str = "secrets-broker-client-unlock";
 pub(crate) const MYSQL_CONFIG_REQUEST_ID: &str = "secrets-broker-client-mysql-config";
 pub(crate) const SIMPLEFIN_TOKEN_REQUEST_ID: &str = "secrets-broker-client-simplefin-token";
+pub(crate) const BROWSER_FILL_REQUEST_ID: &str = "secrets-broker-client-browser-fill";
 
 #[derive(Serialize)]
 #[serde(deny_unknown_fields)]
@@ -38,6 +39,14 @@ impl<'a> ProtocolRequest<'a> {
             operation: RequestOperation::SimplefinToken(SimplefinToken),
         }
     }
+
+    pub(crate) fn browser_fill(scope: &'a str, target_id: &'a str) -> Self {
+        Self {
+            version: PROTOCOL_VERSION,
+            request_id: BROWSER_FILL_REQUEST_ID,
+            operation: RequestOperation::BrowserFill(BrowserFill { scope, target_id }),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -46,6 +55,7 @@ enum RequestOperation<'a> {
     Unlock(ScopeRequest<'a>),
     MysqlConfig(MysqlConfig<'a>),
     SimplefinToken(SimplefinToken),
+    BrowserFill(BrowserFill<'a>),
 }
 
 #[derive(Serialize)]
@@ -64,6 +74,13 @@ struct MysqlConfig<'a> {
 #[serde(deny_unknown_fields)]
 struct SimplefinToken;
 
+#[derive(Serialize)]
+#[serde(deny_unknown_fields)]
+struct BrowserFill<'a> {
+    scope: &'a str,
+    target_id: &'a str,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ProtocolResponse {
@@ -78,6 +95,7 @@ pub(crate) enum ResponsePayload {
     Unlocked { scopes: Vec<String> },
     MysqlConfigReady { fd_count: usize },
     SimplefinTokenReady { fd_count: usize },
+    BrowserFilled { filled_count: usize },
     Error(ErrorResponse),
 }
 

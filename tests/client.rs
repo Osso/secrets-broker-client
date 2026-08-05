@@ -9,13 +9,16 @@ use std::thread;
 
 use rustix::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
 use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg};
-use secrets_broker_client::{BrokerErrorCode, Client, ClientError, DescriptorError};
+use secrets_broker_client::{
+    BrokerErrorCode, BrowserFillResult, Client, ClientError, DescriptorError,
+};
 use serde::{Deserialize, Serialize};
 
 const PROTOCOL_VERSION: u16 = 1;
 const UNLOCK_REQUEST_ID: &str = "secrets-broker-client-unlock";
 const MYSQL_REQUEST_ID: &str = "secrets-broker-client-mysql-config";
 const SIMPLEFIN_REQUEST_ID: &str = "secrets-broker-client-simplefin-token";
+const BROWSER_FILL_REQUEST_ID: &str = "secrets-broker-client-browser-fill";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +35,7 @@ enum RequestOperation {
     Unlock(ScopeRequest),
     MysqlConfig(MysqlConfig),
     SimplefinToken(SimplefinToken),
+    BrowserFill(BrowserFill),
 }
 
 #[derive(Deserialize)]
@@ -50,6 +54,13 @@ struct MysqlConfig {
 #[serde(deny_unknown_fields)]
 struct SimplefinToken;
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BrowserFill {
+    scope: String,
+    target_id: String,
+}
+
 #[derive(Serialize)]
 #[serde(deny_unknown_fields)]
 struct Response {
@@ -64,6 +75,7 @@ enum ResponsePayload {
     Unlocked { scopes: Vec<String> },
     MysqlConfigReady { fd_count: usize },
     SimplefinTokenReady { fd_count: usize },
+    BrowserFilled { filled_count: usize },
     Error(ErrorResponse),
 }
 
@@ -107,6 +119,19 @@ fn response(request_id: &str, payload: ResponsePayload) -> Response {
         request_id: request_id.to_string(),
         payload,
     }
+}
+
+fn spawn_server_with_encoded_request<F>(socket: &Path, respond: F) -> thread::JoinHandle<()>
+where
+    F: FnOnce(UnixStream, Vec<u8>) + Send + 'static,
+{
+    let listener = UnixListener::bind(socket).unwrap();
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut encoded = Vec::new();
+        stream.read_to_end(&mut encoded).unwrap();
+        respond(stream, encoded);
+    })
 }
 
 fn send_plain_response(mut stream: UnixStream, response: &Response) {
@@ -163,6 +188,105 @@ fn create_config_descriptor(sealed: bool) -> rustix::fd::OwnedFd {
         .unwrap();
     }
     descriptor
+}
+
+#[test]
+fn browser_fill_sends_scope_and_target_without_credentials_and_returns_count() {
+    let fixture = tempfile::tempdir().unwrap();
+    let socket = fixture.path().join("broker.sock");
+    let server = spawn_server_with_encoded_request(&socket, |mut stream, encoded| {
+        for forbidden in [
+            "username",
+            "password",
+            "credential",
+            "access_token",
+            "browser-secret",
+        ] {
+            assert!(
+                !encoded
+                    .windows(forbidden.len())
+                    .any(|window| window == forbidden.as_bytes())
+            );
+        }
+
+        let request: Request = rmp_serde::from_slice(&encoded).unwrap();
+        assert_eq!(PROTOCOL_VERSION, request.version);
+        assert_eq!(BROWSER_FILL_REQUEST_ID, request.id);
+        let RequestOperation::BrowserFill(fill) = request.operation else {
+            panic!("expected browser-fill request");
+        };
+        assert_eq!("browser:citi", fill.scope);
+        assert_eq!("citi-login", fill.target_id);
+
+        let response = response(
+            BROWSER_FILL_REQUEST_ID,
+            ResponsePayload::BrowserFilled { filled_count: 2 },
+        );
+        stream
+            .write_all(&rmp_serde::to_vec_named(&response).unwrap())
+            .unwrap();
+    });
+
+    let result = Client::new(&socket)
+        .request_browser_fill("browser:citi", "citi-login")
+        .unwrap();
+    server.join().unwrap();
+
+    assert_eq!(BrowserFillResult { filled_count: 2 }, result);
+}
+
+#[test]
+fn browser_fill_redacts_locked_and_approval_denied_messages() {
+    for (code, expected) in [
+        (ErrorCode::Locked, ClientError::Locked),
+        (ErrorCode::ApprovalDenied, ClientError::ApprovalDenied),
+    ] {
+        let fixture = tempfile::tempdir().unwrap();
+        let socket = fixture.path().join("broker.sock");
+        let server = spawn_server(&socket, move |stream, _request| {
+            send_plain_response(
+                stream,
+                &response(
+                    BROWSER_FILL_REQUEST_ID,
+                    ResponsePayload::Error(ErrorResponse {
+                        code,
+                        message: "username=browser-secret".to_string(),
+                    }),
+                ),
+            );
+        });
+
+        let error = Client::new(&socket)
+            .request_browser_fill("browser:citi", "citi-login")
+            .unwrap_err();
+        server.join().unwrap();
+
+        assert_eq!(expected.to_string(), error.to_string());
+        assert!(!error.to_string().contains("browser-secret"));
+        assert!(!error.to_string().contains("username"));
+    }
+}
+
+#[test]
+fn browser_fill_rejects_mismatched_response_identity() {
+    let fixture = tempfile::tempdir().unwrap();
+    let socket = fixture.path().join("broker.sock");
+    let server = spawn_server(&socket, |stream, _request| {
+        send_plain_response(
+            stream,
+            &response(
+                "wrong-browser-fill-request",
+                ResponsePayload::BrowserFilled { filled_count: 2 },
+            ),
+        );
+    });
+
+    let error = Client::new(&socket)
+        .request_browser_fill("browser:citi", "citi-login")
+        .unwrap_err();
+    server.join().unwrap();
+
+    assert!(matches!(error, ClientError::Protocol));
 }
 
 #[test]
