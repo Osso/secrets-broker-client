@@ -58,15 +58,16 @@ Verified August 5, 2026.
 
 - [x] The canonical broker MySQL compatibility test `tests/mysql_daemon.rs::published_client_unlocks_one_leaf_and_receives_its_sealed_descriptor` passes at broker commit `421612b` against published client v0.1.0.
 - [x] Broker compatibility source `a30c391` passes the targeted SimpleFIN client compatibility test against v0.2.0.
-- [x] SimpleFIN source `5731e62` uses v0.2.0 and its tests pass.
-- [ ] SimpleFIN v0.2.0 is not deployed or live-smoked yet.
+- [x] SimpleFIN checkout `df5f8ca` containing source `5731e62` was deployed; installed/release SHA-256 `7ef26f3fb036e7cf417ae1c1f99a42e6fb3b567767340443bcc49e65966ea348` matched.
+- [x] A fresh no-Pi PTY terminal principal (PID `1173261`, start time `149053622`, TTY `34830`) proved initial empty grants, `Locked` on the first `simplefin_token`, exact-leaf `simplefin:access` unlock requested by the registered SimpleFIN consumer, recorded approval/unlock, successful retry, `simplefin accounts` success with financial stdout discarded, status containing only `simplefin:access`, exact-leaf lock, and final empty grants.
+- [x] No SimpleFIN process or token-bearing runtime config/output remained.
 - [x] `mysql-gc` commit `b24acb2` was deployed through `deploy.sh`; installed SHA-256 `292b5aeecc6032b7a2d488a69d10cea8dae947967f23bd54794acdbe292a5325` matched the release artifact.
 - [x] A fresh no-Pi PTY terminal principal (PID `740060`, start time `148793057`, TTY `34822`) proved initial empty grants, `Locked` on the first `mysql_config`, exact-leaf `mysql-gc:prod` unlock requested by `mysql-gc`, recorded approval/unlock, retry `SELECT 1` → `1`, status containing only `mysql-gc:prod`, exact-leaf lock, and final empty grants.
 - [x] No processes or current runtime configs remained; one unopened mode-0600 artifact dated August 3, 2026, predating deployment, was removed.
 
 ## Known gaps (current cycle)
 
-- [ ] Deploy and live-smoke SimpleFIN automatic exact-leaf approval.
+- None for the v0.2.0 authorization and sealed SimpleFIN descriptor integration.
 
 ## Out of scope
 

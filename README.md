@@ -46,7 +46,9 @@ Verified August 5, 2026.
 - Fresh no-Pi PTY proof used terminal principal PID `740060`, start time `148793057`, TTY `34822`: initial grants were empty; the first `mysql_config` returned `Locked`; `mysql-gc` requested exact leaf `mysql-gc:prod`; approval and unlock were recorded; the retry returned `SELECT 1` → `1`; status showed only `mysql-gc:prod`; exact-leaf lock left final grants empty.
 - No processes or current runtime configs remained. One unopened mode-0600 artifact dated August 3, 2026, predating deployment, was removed.
 - Broker compatibility source `a30c391` passes the targeted SimpleFIN client compatibility test.
-- SimpleFIN source `5731e62` uses `secrets-broker-client` v0.2.0 and its tests pass; it is not deployed or live-smoked yet.
+- SimpleFIN checkout `df5f8ca` containing source `5731e62` was deployed; installed/release SHA-256 `7ef26f3fb036e7cf417ae1c1f99a42e6fb3b567767340443bcc49e65966ea348` matched.
+- Fresh no-Pi PTY proof used terminal principal PID `1173261`, start time `149053622`, TTY `34830`: initial grants were empty; the first `simplefin_token` returned `Locked`; the exact SimpleFIN consumer requested unlock only for `simplefin:access`; approval and unlock were recorded; retry succeeded; `simplefin accounts` succeeded with financial stdout discarded; status showed only `simplefin:access`; exact-leaf lock left final grants empty.
+- No SimpleFIN process or token-bearing runtime config/output remained.
 
 ## License
 
