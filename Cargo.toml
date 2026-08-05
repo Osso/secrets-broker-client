@@ -1,0 +1,10 @@
+[package]
+name = "secrets-broker-client"
+version = "0.1.0"
+edition = "2024"
+description = "Typed Rust client for the Osso Secrets Broker"
+license = "MIT"
+repository = "https://github.com/Osso/secrets-broker-client"
+readme = "README.md"
+
+[dependencies]
