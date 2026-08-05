@@ -47,6 +47,7 @@ impl Error for DescriptorError {
     }
 }
 
+#[derive(Debug)]
 pub struct SealedDescriptor {
     fd: OwnedFd,
 }

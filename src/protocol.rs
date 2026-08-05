@@ -1,0 +1,96 @@
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+pub const PROTOCOL_VERSION: u16 = 1;
+pub(crate) const UNLOCK_REQUEST_ID: &str = "secrets-broker-client-unlock";
+pub(crate) const MYSQL_CONFIG_REQUEST_ID: &str = "secrets-broker-client-mysql-config";
+
+#[derive(Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ProtocolRequest<'a> {
+    version: u16,
+    request_id: &'a str,
+    operation: RequestOperation<'a>,
+}
+
+impl<'a> ProtocolRequest<'a> {
+    pub(crate) fn unlock(scope: &'a str) -> Self {
+        Self {
+            version: PROTOCOL_VERSION,
+            request_id: UNLOCK_REQUEST_ID,
+            operation: RequestOperation::Unlock(ScopeRequest { scope }),
+        }
+    }
+
+    pub(crate) fn mysql_config(scope: &'a str) -> Self {
+        Self {
+            version: PROTOCOL_VERSION,
+            request_id: MYSQL_CONFIG_REQUEST_ID,
+            operation: RequestOperation::MysqlConfig(MysqlConfig { scope }),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(tag = "type", content = "parameters", rename_all = "snake_case")]
+enum RequestOperation<'a> {
+    Unlock(ScopeRequest<'a>),
+    MysqlConfig(MysqlConfig<'a>),
+}
+
+#[derive(Serialize)]
+#[serde(deny_unknown_fields)]
+struct ScopeRequest<'a> {
+    scope: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(deny_unknown_fields)]
+struct MysqlConfig<'a> {
+    scope: &'a str,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ProtocolResponse {
+    pub(crate) version: u16,
+    pub(crate) request_id: String,
+    pub(crate) payload: ResponsePayload,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", content = "data", rename_all = "snake_case")]
+pub(crate) enum ResponsePayload {
+    Unlocked { scopes: Vec<String> },
+    MysqlConfigReady { fd_count: usize },
+    Error(ErrorResponse),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ErrorResponse {
+    pub(crate) code: BrokerErrorCode,
+    #[serde(rename = "message")]
+    _message: String,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Error, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum BrokerErrorCode {
+    #[error("approval was denied")]
+    ApprovalDenied,
+    #[error("request was invalid")]
+    InvalidRequest,
+    #[error("scope is locked")]
+    Locked,
+    #[error("caller identity was rejected")]
+    ProcessIdentity,
+    #[error("scope was not found")]
+    ScopeNotFound,
+    #[error("target did not match the approved scope")]
+    TargetMismatch,
+    #[error("consumer was not authorized")]
+    UnauthorizedConsumer,
+    #[error("operation was unavailable")]
+    Unavailable,
+}
