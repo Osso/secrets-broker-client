@@ -12,7 +12,9 @@ The broker remains authoritative for process identity, executable allowlisting, 
 
 ## Integration evidence
 
-Verified: 2026-08-05.
+Verified: August 5, 2026.
 
 - Broker commit `421612b` includes the compatibility test `tests/mysql_daemon.rs::published_client_unlocks_one_leaf_and_receives_its_sealed_descriptor`, which passes against the published v0.1.0 client.
-- The `mysql-gc` migration is committed at `b24acb2`; deployment and live smoke proof are not complete. This client documentation makes no deployment claim.
+- `mysql-gc` commit `b24acb2` was deployed through `deploy.sh`; installed SHA-256 `292b5aeecc6032b7a2d488a69d10cea8dae947967f23bd54794acdbe292a5325` matched the release artifact.
+- In a fresh no-Pi PTY, terminal principal PID `740060` / start time `148793057` / TTY `34822` began with empty grants. The first MySQL request returned `Locked`; `mysql-gc` then requested exact leaf `mysql-gc:prod`, authd approval/unlock were recorded, and the single retry returned `SELECT 1` → `1`. Status showed only grant origin/scope `mysql-gc:prod`; exact-leaf lock produced final empty grants.
+- No processes or current runtime configs remained. One unopened mode-0600 artifact dated August 3, 2026, predating deployment, was removed.

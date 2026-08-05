@@ -6,7 +6,7 @@ The crate communicates with the local broker over its Unix-domain socket. It nev
 
 ## API (`v0.1.0`)
 
-- `Client::default_socket()` connects to `/run/secrets-broker/broker.sock`.
+- `Client::default_socket()` selects `/run/secrets-broker/broker.sock`; connections open only when an operation runs.
 - `Client::new(path)` selects an explicit broker socket.
 - `Client::unlock(scope)` requests approval for exactly the supplied scope and returns the broker's authorized leaf scopes in `ScopeChange`.
 - `Client::request_mysql_config(scope)` requests exactly the supplied scope and returns one validated `SealedDescriptor`.
@@ -36,8 +36,12 @@ Responses are size-bounded and validated for protocol version, request identity,
 
 ## Integration evidence
 
+Verified August 5, 2026.
+
 - Broker compatibility test `tests/mysql_daemon.rs::published_client_unlocks_one_leaf_and_receives_its_sealed_descriptor` passes at broker commit `421612b` against the published client.
-- The `mysql-gc` migration is committed at `b24acb2`; it is not deployed or live-smoked. No deployment claim is made here.
+- `mysql-gc` commit `b24acb2` was deployed through `deploy.sh`; installed SHA-256 `292b5aeecc6032b7a2d488a69d10cea8dae947967f23bd54794acdbe292a5325` matched the release artifact.
+- Fresh no-Pi PTY proof used terminal principal PID `740060`, start time `148793057`, TTY `34822`: initial grants were empty; the first `mysql_config` returned `Locked`; `mysql-gc` requested exact leaf `mysql-gc:prod`; approval and unlock were recorded; the retry returned `SELECT 1` → `1`; status showed only `mysql-gc:prod`; exact-leaf lock left final grants empty.
+- No processes or current runtime configs remained. One unopened mode-0600 artifact dated August 3, 2026, predating deployment, was removed.
 
 ## License
 
