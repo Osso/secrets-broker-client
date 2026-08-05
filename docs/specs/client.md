@@ -22,6 +22,7 @@
 - [x] Send the fixed parameterless `simplefin_token` operation without serializing a caller-supplied scope or credential.
 - [x] Accept exactly one descriptor when the broker reports one ready SimpleFIN token descriptor.
 - [x] Apply the same `FD_CLOEXEC`, memfd seal, descriptor-count, request-identity, and error-redaction checks as MySQL delivery.
+- [x] Expose a parameterless `request_simplefin_token()` operation that returns one validated `SealedDescriptor`.
 - [x] Return ownership of the validated descriptor; token parsing and zeroization remain consumer responsibilities.
 
 ### Failure handling
@@ -56,14 +57,16 @@
 Verified August 5, 2026.
 
 - [x] The canonical broker MySQL compatibility test `tests/mysql_daemon.rs::published_client_unlocks_one_leaf_and_receives_its_sealed_descriptor` passes at broker commit `421612b` against published client v0.1.0.
+- [x] Broker compatibility source `a30c391` passes the targeted SimpleFIN client compatibility test against v0.2.0.
+- [x] SimpleFIN source `5731e62` uses v0.2.0 and its tests pass.
+- [ ] SimpleFIN v0.2.0 is not deployed or live-smoked yet.
 - [x] `mysql-gc` commit `b24acb2` was deployed through `deploy.sh`; installed SHA-256 `292b5aeecc6032b7a2d488a69d10cea8dae947967f23bd54794acdbe292a5325` matched the release artifact.
 - [x] A fresh no-Pi PTY terminal principal (PID `740060`, start time `148793057`, TTY `34822`) proved initial empty grants, `Locked` on the first `mysql_config`, exact-leaf `mysql-gc:prod` unlock requested by `mysql-gc`, recorded approval/unlock, retry `SELECT 1` → `1`, status containing only `mysql-gc:prod`, exact-leaf lock, and final empty grants.
 - [x] No processes or current runtime configs remained; one unopened mode-0600 artifact dated August 3, 2026, predating deployment, was removed.
 
 ## Known gaps (current cycle)
 
-- [ ] Prove v0.2.0 SimpleFIN delivery against the canonical broker daemon.
-- [ ] Migrate, deploy, and live-smoke SimpleFIN automatic exact-leaf approval.
+- [ ] Deploy and live-smoke SimpleFIN automatic exact-leaf approval.
 
 ## Out of scope
 
