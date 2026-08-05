@@ -80,6 +80,11 @@ impl Client {
         Self::new(DEFAULT_SOCKET_PATH)
     }
 
+    /// Requests human approval for one explicit broker scope.
+    ///
+    /// # Errors
+    ///
+    /// Returns a transport or protocol error, a typed broker rejection, or an approval denial.
     pub fn unlock(&self, scope: &str) -> Result<ScopeChange, ClientError> {
         let request = ProtocolRequest::unlock(scope);
         let encoded = encode_request(&request)?;
@@ -94,6 +99,12 @@ impl Client {
         }
     }
 
+    /// Requests one sealed MariaDB client configuration descriptor.
+    ///
+    /// # Errors
+    ///
+    /// Returns a transport or protocol error, a typed broker rejection, or descriptor validation
+    /// failure.
     pub fn request_mysql_config(&self, scope: &str) -> Result<SealedDescriptor, ClientError> {
         let request = ProtocolRequest::mysql_config(scope);
         let encoded = encode_request(&request)?;

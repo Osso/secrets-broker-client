@@ -53,6 +53,12 @@ pub struct SealedDescriptor {
 }
 
 impl SealedDescriptor {
+    /// Validates and owns one secret-bearing descriptor.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when descriptor flags or seals cannot be inspected, `FD_CLOEXEC` is absent,
+    /// or any required memfd seal is absent.
     pub fn new(fd: OwnedFd) -> Result<Self, DescriptorError> {
         let fd_flags =
             fcntl_getfd(&fd).map_err(|error| DescriptorError::InspectionFailure { error })?;
@@ -70,6 +76,8 @@ impl SealedDescriptor {
         Ok(Self { fd })
     }
 
+    /// Returns the validated owned descriptor.
+    #[must_use]
     pub fn into_owned_fd(self) -> OwnedFd {
         self.fd
     }
@@ -121,9 +129,7 @@ mod tests {
         let fd = create_memfd(MemfdFlags::ALLOW_SEALING);
         fcntl_add_seals(&fd, required_seals()).expect("fcntl_add_seals");
 
-        let error = SealedDescriptor::new(fd)
-            .err()
-            .expect("descriptor must be rejected");
+        let error = SealedDescriptor::new(fd).expect_err("descriptor must be rejected");
 
         assert!(matches!(error, DescriptorError::MissingCloexec));
     }
@@ -132,9 +138,7 @@ mod tests {
     fn rejects_a_memfd_missing_required_seals() {
         let fd = create_memfd(MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING);
 
-        let error = SealedDescriptor::new(fd)
-            .err()
-            .expect("descriptor must be rejected");
+        let error = SealedDescriptor::new(fd).expect_err("descriptor must be rejected");
 
         assert!(matches!(
             error,
@@ -147,9 +151,7 @@ mod tests {
         let fd = rustix::fs::open("/dev/null", OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())
             .expect("open");
 
-        let error = SealedDescriptor::new(fd)
-            .err()
-            .expect("descriptor must be rejected");
+        let error = SealedDescriptor::new(fd).expect_err("descriptor must be rejected");
 
         assert!(matches!(error, DescriptorError::InspectionFailure { .. }));
     }
