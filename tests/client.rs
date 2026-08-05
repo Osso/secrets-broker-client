@@ -20,7 +20,8 @@ const MYSQL_REQUEST_ID: &str = "secrets-broker-client-mysql-config";
 #[serde(deny_unknown_fields)]
 struct Request {
     version: u16,
-    request_id: String,
+    #[serde(rename = "request_id")]
+    id: String,
     operation: RequestOperation,
 }
 
@@ -113,7 +114,8 @@ fn send_framed_response(
 ) {
     let payload = rmp_serde::to_vec_named(response).unwrap();
     let mut frame = Vec::with_capacity(payload.len() + 4);
-    frame.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+    let payload_length = u32::try_from(payload.len()).unwrap();
+    frame.extend_from_slice(&payload_length.to_be_bytes());
     frame.extend_from_slice(&payload);
 
     let sent = if descriptors.is_empty() {
@@ -162,7 +164,7 @@ fn unlock_sends_exact_scope_and_returns_authorized_scopes() {
     let socket = fixture.path().join("broker.sock");
     let server = spawn_server(&socket, |stream, request| {
         assert_eq!(PROTOCOL_VERSION, request.version);
-        assert_eq!(UNLOCK_REQUEST_ID, request.request_id);
+        assert_eq!(UNLOCK_REQUEST_ID, request.id);
         let RequestOperation::Unlock(scope) = request.operation else {
             panic!("expected unlock request");
         };
@@ -190,7 +192,7 @@ fn mysql_config_receives_one_cloexec_sealed_descriptor() {
     let socket = fixture.path().join("broker.sock");
     let server = spawn_server(&socket, |stream, request| {
         assert_eq!(PROTOCOL_VERSION, request.version);
-        assert_eq!(MYSQL_REQUEST_ID, request.request_id);
+        assert_eq!(MYSQL_REQUEST_ID, request.id);
         let RequestOperation::MysqlConfig(config) = request.operation else {
             panic!("expected MySQL config request");
         };
