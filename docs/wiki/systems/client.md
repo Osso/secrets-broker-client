@@ -14,6 +14,10 @@ The client caps response payloads at 65,536 bytes. Received descriptors use `MSG
 
 Client failures are typed and redacted. Transport failures retain their stage, broker rejection codes remain typed, and broker-provided failure messages are discarded from public errors.
 
-## Current-cycle integration proof
+## v0.3.0 integration proof
 
-Pending for the v0.3.0 browser-fill API. No broker compatibility, `browser-cli` deployment, live smoke, CI, or release/tag evidence is claimed here until completed.
+- Source, local tag, and remote tag: `9439cfa62098a6213daa466f69449bc8a99805fc`.
+- Local `./run-tests.sh` passed 4 unit tests, 15 integration tests, Clippy, and rustfmt; GitHub CI run `31032638098` passed.
+- Broker compatibility commit `c092bf1625bba971a9428da7c974d5e69bf052f1` passed the full runner and exercised a real daemon `Locked` → unlock → exact-origin fill flow.
+- Deployed `browser-cli` source/remote revision: `34b850125ba037d411f2e4abde330cda3706e6d2`; installed SHA-256: `a2bad6e754d3703e15f7a510f6309b1ae6e5b2e05d84d55133d421994361b0d3`.
+- Fresh terminal smoke recorded PID `1478667`, start time `151617732`, and TTY `34816`; the first fill was `Locked`, exact `browser:citi` approval happened once, one retry returned `filled_count = 2`, no credential output or submit occurred, the form cleared afterward, and no `browser-cli` process remained.

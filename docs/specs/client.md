@@ -30,8 +30,8 @@
 - [x] Expose the literal API `Client::request_browser_fill(scope, target_id) -> BrowserFillResult` through the `Result` return path.
 - [x] Return only plain metadata `BrowserFillResult { filled_count }`; never return credentials, a credential receipt, or a sealed descriptor.
 - [x] Preserve typed, redacted failures: broker rejection codes remain typed and broker-provided failure text is absent from public client errors.
-- [ ] Leave authority with the broker for the registered consumer, requested scope, exact browser origin, and selector fill.
-- [ ] Leave `Locked` → unlock the exact registered leaf → one retry behavior to the consumer; the client must not retry or broaden scope automatically.
+- [x] Leave authority with the broker for the registered consumer, requested scope, exact browser origin, and selector fill.
+- [x] Leave `Locked` → unlock the exact registered leaf → one retry behavior to the consumer; the client must not retry or broaden scope automatically.
 
 ### Failure handling
 
@@ -60,9 +60,13 @@
 - `src/descriptor.rs` unit tests — CLOEXEC and memfd seal validation.
 - `tests/client.rs` — unlock, MySQL, SimpleFIN, and browser-fill wire requests, responses, typed errors, secrecy, framing, and descriptor delivery.
 
-## Known gaps (current cycle)
+## v0.3.0 integration proof
 
-- [ ] Complete broker compatibility, `browser-cli` deployment, live smoke, CI, and release/tag proof for the v0.3.0 browser-fill API.
+- Source, local tag, and remote tag: `9439cfa62098a6213daa466f69449bc8a99805fc`.
+- Local `./run-tests.sh` passed 4 unit tests, 15 integration tests, Clippy, and rustfmt; GitHub CI run `31032638098` passed.
+- Broker compatibility commit `c092bf1625bba971a9428da7c974d5e69bf052f1` passed the full runner and exercised a real daemon `Locked` → unlock → exact-origin fill flow.
+- Deployed `browser-cli` source/remote revision: `34b850125ba037d411f2e4abde330cda3706e6d2`; installed SHA-256: `a2bad6e754d3703e15f7a510f6309b1ae6e5b2e05d84d55133d421994361b0d3`.
+- Fresh terminal smoke recorded PID `1478667`, start time `151617732`, and TTY `34816`; the first fill was `Locked`, exact `browser:citi` approval happened once, one retry returned `filled_count = 2`, no credential output or submit occurred, the form cleared afterward, and no `browser-cli` process remained.
 
 ## Out of scope
 

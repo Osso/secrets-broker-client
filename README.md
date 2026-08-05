@@ -39,9 +39,14 @@ The broker remains authoritative for caller identity, registered consumer execut
 
 Responses are size-bounded and validated for protocol version, request identity, payload type, descriptor count, `FD_CLOEXEC`, and required memfd seals where descriptors are used.
 
-## Current-cycle integration proof
+## v0.3.0 integration proof
 
-Pending for the `v0.3.0` browser-fill API. This documentation does not claim broker compatibility, `browser-cli` deployment, live smoke testing, CI results, or release/tag evidence.
+- Source, local tag, and remote tag: `9439cfa62098a6213daa466f69449bc8a99805fc`.
+- Local `./run-tests.sh`: 4 unit tests, 15 integration tests, Clippy, and rustfmt passed.
+- GitHub CI run `31032638098` passed.
+- Broker compatibility commit `c092bf1625bba971a9428da7c974d5e69bf052f1` passed the full runner and exercised a real daemon flow: `Locked` → unlock → exact-origin fill.
+- `browser-cli` source and remote revision `34b850125ba037d411f2e4abde330cda3706e6d2` is deployed. Installed SHA-256: `a2bad6e754d3703e15f7a510f6309b1ae6e5b2e05d84d55133d421994361b0d3`.
+- Fresh terminal smoke used PID `1478667`, start time `151617732`, and TTY `34816`: initial browser fill returned `Locked`; exact `browser:citi` approval was requested once; one retry returned `filled_count = 2`; no credential output or form submission occurred; the form was cleared afterward; no `browser-cli` process remained.
 
 ## License
 
