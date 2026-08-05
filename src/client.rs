@@ -99,7 +99,7 @@ impl Client {
         }
     }
 
-    /// Requests one sealed MariaDB client configuration descriptor.
+    /// Requests one sealed `MariaDB` client configuration descriptor.
     ///
     /// # Errors
     ///
