@@ -4,6 +4,7 @@ use thiserror::Error;
 pub const PROTOCOL_VERSION: u16 = 1;
 pub(crate) const UNLOCK_REQUEST_ID: &str = "secrets-broker-client-unlock";
 pub(crate) const MYSQL_CONFIG_REQUEST_ID: &str = "secrets-broker-client-mysql-config";
+pub(crate) const SIMPLEFIN_TOKEN_REQUEST_ID: &str = "secrets-broker-client-simplefin-token";
 
 #[derive(Serialize)]
 #[serde(deny_unknown_fields)]
@@ -29,6 +30,14 @@ impl<'a> ProtocolRequest<'a> {
             operation: RequestOperation::MysqlConfig(MysqlConfig { scope }),
         }
     }
+
+    pub(crate) fn simplefin_token() -> Self {
+        Self {
+            version: PROTOCOL_VERSION,
+            request_id: SIMPLEFIN_TOKEN_REQUEST_ID,
+            operation: RequestOperation::SimplefinToken(SimplefinToken),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -36,6 +45,7 @@ impl<'a> ProtocolRequest<'a> {
 enum RequestOperation<'a> {
     Unlock(ScopeRequest<'a>),
     MysqlConfig(MysqlConfig<'a>),
+    SimplefinToken(SimplefinToken),
 }
 
 #[derive(Serialize)]
@@ -50,6 +60,10 @@ struct MysqlConfig<'a> {
     scope: &'a str,
 }
 
+#[derive(Serialize)]
+#[serde(deny_unknown_fields)]
+struct SimplefinToken;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ProtocolResponse {
@@ -63,6 +77,7 @@ pub(crate) struct ProtocolResponse {
 pub(crate) enum ResponsePayload {
     Unlocked { scopes: Vec<String> },
     MysqlConfigReady { fd_count: usize },
+    SimplefinTokenReady { fd_count: usize },
     Error(ErrorResponse),
 }
 

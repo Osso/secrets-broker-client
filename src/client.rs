@@ -8,7 +8,7 @@ use thiserror::Error;
 use crate::descriptor::{DescriptorError, SealedDescriptor};
 use crate::protocol::{
     BrokerErrorCode, MYSQL_CONFIG_REQUEST_ID, PROTOCOL_VERSION, ProtocolRequest, ProtocolResponse,
-    ResponsePayload, UNLOCK_REQUEST_ID,
+    ResponsePayload, SIMPLEFIN_TOKEN_REQUEST_ID, UNLOCK_REQUEST_ID,
 };
 use crate::transport::{read_framed_response, read_plain_response, send_request};
 
@@ -95,7 +95,8 @@ impl Client {
         match payload {
             ResponsePayload::Unlocked { scopes } => Ok(ScopeChange { scopes }),
             ResponsePayload::Error(error) => Err(map_broker_error(error.code)),
-            ResponsePayload::MysqlConfigReady { .. } => Err(ClientError::Protocol),
+            ResponsePayload::MysqlConfigReady { .. }
+            | ResponsePayload::SimplefinTokenReady { .. } => Err(ClientError::Protocol),
         }
     }
 
@@ -111,7 +112,24 @@ impl Client {
         let stream = send_request(&self.socket, &encoded)?;
         let (encoded_response, descriptors) = read_framed_response(&stream)?;
         let payload = decode_response(&encoded_response, MYSQL_CONFIG_REQUEST_ID)?;
-        validate_mysql_response(payload, descriptors)
+        validate_descriptor_response(payload, descriptors, DescriptorOperation::MysqlConfig)
+    }
+
+    /// Requests one sealed `SimpleFIN` access-token descriptor.
+    ///
+    /// The broker's fixed `simplefin_token` wire operation is parameterless.
+    ///
+    /// # Errors
+    ///
+    /// Returns a transport or protocol error, a typed broker rejection, or descriptor validation
+    /// failure.
+    pub fn request_simplefin_token(&self) -> Result<SealedDescriptor, ClientError> {
+        let request = ProtocolRequest::simplefin_token();
+        let encoded = encode_request(&request)?;
+        let stream = send_request(&self.socket, &encoded)?;
+        let (encoded_response, descriptors) = read_framed_response(&stream)?;
+        let payload = decode_response(&encoded_response, SIMPLEFIN_TOKEN_REQUEST_ID)?;
+        validate_descriptor_response(payload, descriptors, DescriptorOperation::SimplefinToken)
     }
 }
 
@@ -131,24 +149,35 @@ fn decode_response(
     Ok(response.payload)
 }
 
-fn validate_mysql_response(
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum DescriptorOperation {
+    MysqlConfig,
+    SimplefinToken,
+}
+
+fn validate_descriptor_response(
     payload: ResponsePayload,
     mut descriptors: Vec<OwnedFd>,
+    expected_operation: DescriptorOperation,
 ) -> Result<SealedDescriptor, ClientError> {
-    match payload {
-        ResponsePayload::MysqlConfigReady { fd_count }
-            if fd_count == 1 && descriptors.len() == 1 =>
-        {
-            let descriptor = descriptors.pop().ok_or(ClientError::Protocol)?;
-            SealedDescriptor::new(descriptor).map_err(ClientError::InvalidDescriptor)
+    let fd_count = match (expected_operation, payload) {
+        (DescriptorOperation::MysqlConfig, ResponsePayload::MysqlConfigReady { fd_count })
+        | (
+            DescriptorOperation::SimplefinToken,
+            ResponsePayload::SimplefinTokenReady { fd_count },
+        ) => fd_count,
+        (_, ResponsePayload::Error(error)) if descriptors.is_empty() => {
+            return Err(map_broker_error(error.code));
         }
-        ResponsePayload::Error(error) if descriptors.is_empty() => {
-            Err(map_broker_error(error.code))
-        }
-        ResponsePayload::Unlocked { .. }
-        | ResponsePayload::MysqlConfigReady { .. }
-        | ResponsePayload::Error(_) => Err(ClientError::Protocol),
+        _ => return Err(ClientError::Protocol),
+    };
+
+    if fd_count != 1 || descriptors.len() != 1 {
+        return Err(ClientError::Protocol);
     }
+
+    let descriptor = descriptors.pop().ok_or(ClientError::Protocol)?;
+    SealedDescriptor::new(descriptor).map_err(ClientError::InvalidDescriptor)
 }
 
 fn map_broker_error(code: BrokerErrorCode) -> ClientError {

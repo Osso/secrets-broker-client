@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 const PROTOCOL_VERSION: u16 = 1;
 const UNLOCK_REQUEST_ID: &str = "secrets-broker-client-unlock";
 const MYSQL_REQUEST_ID: &str = "secrets-broker-client-mysql-config";
+const SIMPLEFIN_REQUEST_ID: &str = "secrets-broker-client-simplefin-token";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -30,6 +31,7 @@ struct Request {
 enum RequestOperation {
     Unlock(ScopeRequest),
     MysqlConfig(MysqlConfig),
+    SimplefinToken(SimplefinToken),
 }
 
 #[derive(Deserialize)]
@@ -44,6 +46,10 @@ struct MysqlConfig {
     scope: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SimplefinToken;
+
 #[derive(Serialize)]
 #[serde(deny_unknown_fields)]
 struct Response {
@@ -57,6 +63,7 @@ struct Response {
 enum ResponsePayload {
     Unlocked { scopes: Vec<String> },
     MysqlConfigReady { fd_count: usize },
+    SimplefinTokenReady { fd_count: usize },
     Error(ErrorResponse),
 }
 
@@ -363,6 +370,114 @@ fn rejects_mismatched_response_version_and_request_id() {
 
         assert!(matches!(error, ClientError::Protocol));
     }
+}
+
+#[test]
+fn simplefin_token_sends_exact_parameterless_wire_and_receives_one_sealed_descriptor() {
+    let fixture = tempfile::tempdir().unwrap();
+    let socket = fixture.path().join("broker.sock");
+    let server = spawn_server(&socket, |stream, request| {
+        assert_eq!(PROTOCOL_VERSION, request.version);
+        assert_eq!(SIMPLEFIN_REQUEST_ID, request.id);
+        let RequestOperation::SimplefinToken(SimplefinToken) = request.operation else {
+            panic!("expected parameterless SimpleFIN token request");
+        };
+        let descriptor = create_config_descriptor(true);
+        send_framed_response(
+            stream,
+            &response(
+                SIMPLEFIN_REQUEST_ID,
+                ResponsePayload::SimplefinTokenReady { fd_count: 1 },
+            ),
+            &[descriptor.as_fd()],
+        );
+    });
+
+    let descriptor = Client::new(&socket)
+        .request_simplefin_token()
+        .unwrap()
+        .into_owned_fd();
+    server.join().unwrap();
+
+    let contents = fs::read(format!("/proc/self/fd/{}", descriptor.as_raw_fd())).unwrap();
+    assert_eq!(
+        b"[client]\npassword=descriptor-canary\n",
+        contents.as_slice()
+    );
+}
+
+#[test]
+fn simplefin_token_maps_locked_and_approval_denied_without_remote_messages() {
+    for code in [ErrorCode::Locked, ErrorCode::ApprovalDenied] {
+        let fixture = tempfile::tempdir().unwrap();
+        let socket = fixture.path().join("broker.sock");
+        let server = spawn_server(&socket, move |stream, _request| {
+            send_framed_response(
+                stream,
+                &response(
+                    SIMPLEFIN_REQUEST_ID,
+                    ResponsePayload::Error(ErrorResponse {
+                        code,
+                        message: "access_token=remote-secret".to_string(),
+                    }),
+                ),
+                &[],
+            );
+        });
+
+        let error = Client::new(&socket).request_simplefin_token().unwrap_err();
+        server.join().unwrap();
+
+        let expected = match code {
+            ErrorCode::Locked => ClientError::Locked,
+            ErrorCode::ApprovalDenied => ClientError::ApprovalDenied,
+            _ => unreachable!(),
+        };
+        assert_eq!(expected.to_string(), error.to_string());
+        assert!(!error.to_string().contains("remote-secret"));
+    }
+}
+
+#[test]
+fn simplefin_token_rejects_wrong_descriptor_count() {
+    let fixture = tempfile::tempdir().unwrap();
+    let socket = fixture.path().join("broker.sock");
+    let server = spawn_server(&socket, |stream, _request| {
+        send_framed_response(
+            stream,
+            &response(
+                SIMPLEFIN_REQUEST_ID,
+                ResponsePayload::SimplefinTokenReady { fd_count: 1 },
+            ),
+            &[],
+        );
+    });
+
+    let error = Client::new(&socket).request_simplefin_token().unwrap_err();
+    server.join().unwrap();
+
+    assert!(matches!(error, ClientError::Protocol));
+}
+
+#[test]
+fn simplefin_token_rejects_mismatched_response_request_id() {
+    let fixture = tempfile::tempdir().unwrap();
+    let socket = fixture.path().join("broker.sock");
+    let server = spawn_server(&socket, |stream, _request| {
+        send_framed_response(
+            stream,
+            &response(
+                "wrong-simplefin-request",
+                ResponsePayload::SimplefinTokenReady { fd_count: 0 },
+            ),
+            &[],
+        );
+    });
+
+    let error = Client::new(&socket).request_simplefin_token().unwrap_err();
+    server.join().unwrap();
+
+    assert!(matches!(error, ClientError::Protocol));
 }
 
 #[test]

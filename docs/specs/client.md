@@ -1,6 +1,6 @@
 # Secrets Broker Rust client
 
-`secrets-broker-client` v0.1.0 provides the typed Rust boundary for registered Secrets Broker consumers. Implementation details are documented in [the client architecture page](../wiki/systems/client.md).
+`secrets-broker-client` v0.2.0 provides the typed Rust boundary for registered Secrets Broker consumers. Implementation details are documented in [the client architecture page](../wiki/systems/client.md).
 
 ## What it must do
 
@@ -16,6 +16,13 @@
 - [x] Accept exactly one descriptor when the broker reports one ready descriptor.
 - [x] Require `FD_CLOEXEC` and the `WRITE`, `GROW`, `SHRINK`, and `SEAL` memfd seals.
 - [x] Return ownership of the validated descriptor to the consumer.
+
+### SimpleFIN descriptor delivery
+
+- [x] Send the fixed parameterless `simplefin_token` operation without serializing a caller-supplied scope or credential.
+- [x] Accept exactly one descriptor when the broker reports one ready SimpleFIN token descriptor.
+- [x] Apply the same `FD_CLOEXEC`, memfd seal, descriptor-count, request-identity, and error-redaction checks as MySQL delivery.
+- [x] Return ownership of the validated descriptor; token parsing and zeroization remain consumer responsibilities.
 
 ### Failure handling
 
@@ -34,7 +41,7 @@
 
 ## Implementation inventory
 
-- `src/client.rs` — typed authorization and MySQL operations plus public errors.
+- `src/client.rs` — typed authorization, MySQL, and SimpleFIN operations plus public errors.
 - `src/descriptor.rs` — owned sealed-descriptor validation.
 - `src/protocol.rs` — minimal versioned MessagePack wire schema.
 - `src/transport.rs` — bounded Unix-socket framing and descriptor receipt.
@@ -42,23 +49,24 @@
 ## Tests asserting this spec
 
 - `src/descriptor.rs` unit tests — CLOEXEC and memfd seal validation.
-- `tests/client.rs` — wire requests, responses, typed errors, secrecy, framing, and descriptor delivery.
+- `tests/client.rs` — unlock, MySQL, and SimpleFIN wire requests, responses, typed errors, secrecy, framing, and descriptor delivery.
 
 ## Current integration evidence
 
 Verified August 5, 2026.
 
-- [x] The canonical broker compatibility test `tests/mysql_daemon.rs::published_client_unlocks_one_leaf_and_receives_its_sealed_descriptor` passes at broker commit `421612b` against the published v0.1.0 client.
+- [x] The canonical broker MySQL compatibility test `tests/mysql_daemon.rs::published_client_unlocks_one_leaf_and_receives_its_sealed_descriptor` passes at broker commit `421612b` against published client v0.1.0.
 - [x] `mysql-gc` commit `b24acb2` was deployed through `deploy.sh`; installed SHA-256 `292b5aeecc6032b7a2d488a69d10cea8dae947967f23bd54794acdbe292a5325` matched the release artifact.
 - [x] A fresh no-Pi PTY terminal principal (PID `740060`, start time `148793057`, TTY `34822`) proved initial empty grants, `Locked` on the first `mysql_config`, exact-leaf `mysql-gc:prod` unlock requested by `mysql-gc`, recorded approval/unlock, retry `SELECT 1` → `1`, status containing only `mysql-gc:prod`, exact-leaf lock, and final empty grants.
 - [x] No processes or current runtime configs remained; one unopened mode-0600 artifact dated August 3, 2026, predating deployment, was removed.
 
 ## Known gaps (current cycle)
 
-- None for the v0.1.0 authorization and sealed MySQL descriptor integration.
+- [ ] Prove v0.2.0 SimpleFIN delivery against the canonical broker daemon.
+- [ ] Migrate, deploy, and live-smoke SimpleFIN automatic exact-leaf approval.
 
 ## Out of scope
 
-- Browser fill and SimpleFIN typed operations remain in their current consumers.
+- Browser fill remains in its current consumer.
 - The client does not authorize arbitrary executables, unregistered scopes, or raw secret retrieval.
-- Approval policy and human confirmation remain broker/authd responsibilities.
+- Approval policy, human confirmation, token parsing, and token zeroization remain broker/authd or consumer responsibilities.
