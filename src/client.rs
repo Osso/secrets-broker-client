@@ -140,7 +140,7 @@ impl Client {
         validate_descriptor_response(payload, descriptors, DescriptorOperation::SimplefinToken)
     }
 
-    /// Requests one sealed CurseForge Upload API token descriptor.
+    /// Requests one sealed `CurseForge` Upload API token descriptor.
     ///
     /// The broker's fixed `curseforge_token` wire operation is parameterless.
     ///
