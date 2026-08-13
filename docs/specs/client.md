@@ -1,6 +1,6 @@
 # Secrets Broker Rust client
 
-`secrets-broker-client` v0.3.0 provides the typed Rust boundary for registered Secrets Broker consumers. Implementation details are documented in [the client architecture page](../wiki/systems/client.md).
+`secrets-broker-client` v0.4.0 provides the typed Rust boundary for registered Secrets Broker consumers. Implementation details are documented in [the client architecture page](../wiki/systems/client.md).
 
 ## What it must do
 
@@ -23,6 +23,14 @@
 - [x] Accept exactly one descriptor when the broker reports one ready SimpleFIN token descriptor.
 - [x] Apply the same `FD_CLOEXEC`, memfd seal, descriptor-count, request-identity, and error-redaction checks as MySQL delivery.
 - [x] Expose a parameterless `request_simplefin_token()` operation that returns one validated `SealedDescriptor`.
+- [x] Return ownership of the validated descriptor; token parsing and zeroization remain consumer responsibilities.
+
+### CurseForge Upload API token descriptor delivery
+
+- [x] Send the fixed parameterless `curseforge_token` operation without serializing a caller-supplied scope or credential.
+- [x] Accept exactly one descriptor when the broker reports one ready CurseForge Upload API token descriptor.
+- [x] Apply the same `FD_CLOEXEC`, memfd seal, descriptor-count, request-identity, and error-redaction checks as MySQL delivery.
+- [x] Expose a parameterless `request_curseforge_token()` operation that returns one validated `SealedDescriptor`.
 - [x] Return ownership of the validated descriptor; token parsing and zeroization remain consumer responsibilities.
 
 ### Browser fill
@@ -50,7 +58,7 @@
 
 ## Implementation inventory
 
-- `src/client.rs` — typed authorization, MySQL, SimpleFIN, and browser-fill operations plus public errors.
+- `src/client.rs` — typed authorization, MySQL, SimpleFIN, CurseForge Upload API token, and browser-fill operations plus public errors.
 - `src/descriptor.rs` — owned sealed-descriptor validation.
 - `src/protocol.rs` — minimal versioned MessagePack wire schema.
 - `src/transport.rs` — bounded Unix-socket framing and descriptor receipt.
@@ -58,7 +66,7 @@
 ## Tests asserting this spec
 
 - `src/descriptor.rs` unit tests — CLOEXEC and memfd seal validation.
-- `tests/client.rs` — unlock, MySQL, SimpleFIN, and browser-fill wire requests, responses, typed errors, secrecy, framing, and descriptor delivery.
+- `tests/client.rs` — unlock, MySQL, SimpleFIN, CurseForge Upload API token, and browser-fill wire requests, responses, typed errors, secrecy, framing, and descriptor delivery.
 
 ## v0.3.0 integration proof
 
