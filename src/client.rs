@@ -7,9 +7,9 @@ use thiserror::Error;
 
 use crate::descriptor::{DescriptorError, SealedDescriptor};
 use crate::protocol::{
-    BROWSER_FILL_REQUEST_ID, BrokerErrorCode, CURSEFORGE_TOKEN_REQUEST_ID, MYSQL_CONFIG_REQUEST_ID,
-    PROTOCOL_VERSION, ProtocolRequest, ProtocolResponse, ResponsePayload,
-    SIMPLEFIN_TOKEN_REQUEST_ID, UNLOCK_REQUEST_ID,
+    BROWSER_FILL_REQUEST_ID, BrokerErrorCode, MYSQL_CONFIG_REQUEST_ID, PROTOCOL_VERSION,
+    ProtocolRequest, ProtocolResponse, ResponsePayload, SIMPLEFIN_TOKEN_REQUEST_ID,
+    UNLOCK_REQUEST_ID,
 };
 use crate::transport::{read_framed_response, read_plain_response, send_request};
 
@@ -103,7 +103,6 @@ impl Client {
             ResponsePayload::Error(error) => Err(map_broker_error(error.code)),
             ResponsePayload::MysqlConfigReady { .. }
             | ResponsePayload::SimplefinTokenReady { .. }
-            | ResponsePayload::CurseforgeTokenReady { .. }
             | ResponsePayload::BrowserFilled { .. } => Err(ClientError::Protocol),
         }
     }
@@ -140,23 +139,6 @@ impl Client {
         validate_descriptor_response(payload, descriptors, DescriptorOperation::SimplefinToken)
     }
 
-    /// Requests one sealed `CurseForge` Upload API token descriptor.
-    ///
-    /// The broker's fixed `curseforge_token` wire operation is parameterless.
-    ///
-    /// # Errors
-    ///
-    /// Returns a transport or protocol error, a typed broker rejection, or descriptor validation
-    /// failure.
-    pub fn request_curseforge_token(&self) -> Result<SealedDescriptor, ClientError> {
-        let request = ProtocolRequest::curseforge_token();
-        let encoded = encode_request(&request)?;
-        let stream = send_request(&self.socket, &encoded)?;
-        let (encoded_response, descriptors) = read_framed_response(&stream)?;
-        let payload = decode_response(&encoded_response, CURSEFORGE_TOKEN_REQUEST_ID)?;
-        validate_descriptor_response(payload, descriptors, DescriptorOperation::CurseforgeToken)
-    }
-
     /// Requests broker-mediated filling of the registered browser credential.
     ///
     /// # Errors
@@ -180,8 +162,7 @@ impl Client {
             ResponsePayload::Error(error) => Err(map_broker_error(error.code)),
             ResponsePayload::Unlocked { .. }
             | ResponsePayload::MysqlConfigReady { .. }
-            | ResponsePayload::SimplefinTokenReady { .. }
-            | ResponsePayload::CurseforgeTokenReady { .. } => Err(ClientError::Protocol),
+            | ResponsePayload::SimplefinTokenReady { .. } => Err(ClientError::Protocol),
         }
     }
 }
@@ -206,7 +187,6 @@ fn decode_response(
 enum DescriptorOperation {
     MysqlConfig,
     SimplefinToken,
-    CurseforgeToken,
 }
 
 fn validate_descriptor_response(
@@ -219,10 +199,6 @@ fn validate_descriptor_response(
         | (
             DescriptorOperation::SimplefinToken,
             ResponsePayload::SimplefinTokenReady { fd_count },
-        )
-        | (
-            DescriptorOperation::CurseforgeToken,
-            ResponsePayload::CurseforgeTokenReady { fd_count },
         ) => fd_count,
         (_, ResponsePayload::Error(error)) if descriptors.is_empty() => {
             return Err(map_broker_error(error.code));
