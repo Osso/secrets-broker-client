@@ -7,8 +7,9 @@ use thiserror::Error;
 
 use crate::descriptor::{DescriptorError, SealedDescriptor};
 use crate::protocol::{
-    BROWSER_FILL_REQUEST_ID, BrokerErrorCode, MYSQL_CONFIG_REQUEST_ID, PROTOCOL_VERSION,
-    ProtocolRequest, ProtocolResponse, ResponsePayload, SIMPLEFIN_TOKEN_REQUEST_ID,
+    BROWSER_FILL_REQUEST_ID, BrokerErrorCode, LIST_SESSION_GRANTS_REQUEST_ID,
+    MYSQL_CONFIG_REQUEST_ID, PROTOCOL_VERSION, ProtocolRequest, ProtocolResponse,
+    REVOKE_SESSION_GRANT_REQUEST_ID, ResponsePayload, SIMPLEFIN_TOKEN_REQUEST_ID, SessionGrant,
     UNLOCK_REQUEST_ID,
 };
 use crate::transport::{read_framed_response, read_plain_response, send_request};
@@ -101,10 +102,54 @@ impl Client {
         match payload {
             ResponsePayload::Unlocked { scopes } => Ok(ScopeChange { scopes }),
             ResponsePayload::Error(error) => Err(map_broker_error(error.code)),
-            ResponsePayload::MysqlConfigReady { .. }
-            | ResponsePayload::SimplefinTokenReady { .. }
-            | ResponsePayload::BrowserFilled { .. } => Err(ClientError::Protocol),
+            _ => Err(ClientError::Protocol),
         }
+    }
+
+    /// Lists approved session scopes for a root session. Requires the verified Pi server peer.
+    ///
+    /// # Errors
+    ///
+    /// Returns a transport/protocol error or typed broker rejection.
+    pub fn list_session_grants(&self, root_ref: &str) -> Result<Vec<SessionGrant>, ClientError> {
+        let request = ProtocolRequest::list_session_grants(root_ref);
+        let payload = self.plain_request(&request, LIST_SESSION_GRANTS_REQUEST_ID)?;
+        match payload {
+            ResponsePayload::SessionGrants { grants } => Ok(grants),
+            ResponsePayload::Error(error) => Err(map_broker_error(error.code)),
+            _ => Err(ClientError::Protocol),
+        }
+    }
+
+    /// Revokes one approved scope, or all scopes when `scope` is `None`.
+    /// Requires the verified Pi server peer.
+    ///
+    /// # Errors
+    ///
+    /// Returns a transport/protocol error or typed broker rejection.
+    pub fn revoke_session_grant(
+        &self,
+        root_ref: &str,
+        scope: Option<&str>,
+    ) -> Result<ScopeChange, ClientError> {
+        let request = ProtocolRequest::revoke_session_grant(root_ref, scope);
+        let payload = self.plain_request(&request, REVOKE_SESSION_GRANT_REQUEST_ID)?;
+        match payload {
+            ResponsePayload::SessionGrantRevoked { scopes } => Ok(ScopeChange { scopes }),
+            ResponsePayload::Error(error) => Err(map_broker_error(error.code)),
+            _ => Err(ClientError::Protocol),
+        }
+    }
+
+    fn plain_request(
+        &self,
+        request: &ProtocolRequest<'_>,
+        request_id: &str,
+    ) -> Result<ResponsePayload, ClientError> {
+        let encoded = encode_request(request)?;
+        let stream = send_request(&self.socket, &encoded)?;
+        let encoded_response = read_plain_response(stream)?;
+        decode_response(&encoded_response, request_id)
     }
 
     /// Requests one sealed `MariaDB` client configuration descriptor.
@@ -160,9 +205,7 @@ impl Client {
                 Ok(BrowserFillResult { filled_count })
             }
             ResponsePayload::Error(error) => Err(map_broker_error(error.code)),
-            ResponsePayload::Unlocked { .. }
-            | ResponsePayload::MysqlConfigReady { .. }
-            | ResponsePayload::SimplefinTokenReady { .. } => Err(ClientError::Protocol),
+            _ => Err(ClientError::Protocol),
         }
     }
 }

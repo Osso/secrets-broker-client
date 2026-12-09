@@ -36,6 +36,8 @@ enum RequestOperation {
     MysqlConfig(MysqlConfig),
     SimplefinToken(SimplefinToken),
     BrowserFill(BrowserFill),
+    ListSessionGrants(ListSessionGrants),
+    RevokeSessionGrant(RevokeSessionGrant),
 }
 
 #[derive(Deserialize)]
@@ -61,6 +63,26 @@ struct BrowserFill {
     target_id: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListSessionGrants {
+    root_ref: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RevokeSessionGrant {
+    root_ref: String,
+    scope: Option<String>,
+}
+
+#[derive(Serialize)]
+struct SessionGrant {
+    scope: String,
+    granted_at: u64,
+    label: String,
+}
+
 #[derive(Serialize)]
 #[serde(deny_unknown_fields)]
 struct Response {
@@ -76,6 +98,8 @@ enum ResponsePayload {
     MysqlConfigReady { fd_count: usize },
     SimplefinTokenReady { fd_count: usize },
     BrowserFilled { filled_count: usize },
+    SessionGrants { grants: Vec<SessionGrant> },
+    SessionGrantRevoked { scopes: Vec<String> },
     Error(ErrorResponse),
 }
 
@@ -618,4 +642,74 @@ fn rejects_oversized_framed_response() {
     server.join().unwrap();
 
     assert!(matches!(error, ClientError::Protocol));
+}
+
+#[test]
+fn list_session_grants_sends_root_and_returns_only_grant_metadata() {
+    let fixture = tempfile::tempdir().unwrap();
+    let socket = fixture.path().join("broker.sock");
+    let server = spawn_server(&socket, |stream, request| {
+        assert_eq!(request.version, PROTOCOL_VERSION);
+        assert_eq!(request.id, "secrets-broker-client-list-session-grants");
+        let RequestOperation::ListSessionGrants(list) = request.operation else {
+            panic!("expected list operation");
+        };
+        assert_eq!(list.root_ref, "aso/root");
+        send_plain_response(
+            stream,
+            &response(
+                &request.id,
+                ResponsePayload::SessionGrants {
+                    grants: vec![SessionGrant {
+                        scope: "fixture:read".into(),
+                        granted_at: 1234,
+                        label: "Fixture".into(),
+                    }],
+                },
+            ),
+        );
+    });
+    let grants = Client::new(&socket)
+        .list_session_grants("aso/root")
+        .unwrap();
+    assert_eq!(
+        grants,
+        vec![secrets_broker_client::SessionGrant {
+            scope: "fixture:read".into(),
+            granted_at: 1234,
+            label: "Fixture".into()
+        }]
+    );
+    server.join().unwrap();
+}
+
+#[test]
+fn revoke_session_grant_distinguishes_one_scope_from_all() {
+    for scope in [Some("fixture:read"), None] {
+        let fixture = tempfile::tempdir().unwrap();
+        let socket = fixture.path().join("broker.sock");
+        let server = spawn_server(&socket, move |stream, request| {
+            assert_eq!(request.version, PROTOCOL_VERSION);
+            assert_eq!(request.id, "secrets-broker-client-revoke-session-grant");
+            let RequestOperation::RevokeSessionGrant(revoke) = request.operation else {
+                panic!("expected revoke operation");
+            };
+            assert_eq!(revoke.root_ref, "aso/root");
+            assert_eq!(revoke.scope.as_deref(), scope);
+            send_plain_response(
+                stream,
+                &response(
+                    &request.id,
+                    ResponsePayload::SessionGrantRevoked {
+                        scopes: vec!["fixture:read".into()],
+                    },
+                ),
+            );
+        });
+        let revoked = Client::new(&socket)
+            .revoke_session_grant("aso/root", scope)
+            .unwrap();
+        assert_eq!(revoked.scopes, vec!["fixture:read"]);
+        server.join().unwrap();
+    }
 }

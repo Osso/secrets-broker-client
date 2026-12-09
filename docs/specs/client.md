@@ -10,6 +10,12 @@
 - [x] Return the exact leaf scopes authorized by the broker.
 - [x] Preserve broker enforcement of caller identity, executable registration, scope registration, and session principal.
 
+### Pi session-grant management
+
+- [x] Expose `Client::list_session_grants(root_ref) -> Result<Vec<SessionGrant>, ClientError>` and `Client::revoke_session_grant(root_ref, scope: Option<&str>) -> Result<ScopeChange, ClientError>`.
+- [x] Return only scope, grant time (Unix seconds), session label, or revoked scope metadata. `None` revokes all scopes for the root.
+- [x] Preserve version 1, request-ID checks, typed redacted errors, existing operation schemas, and broker-side Pi server peer enforcement.
+
 ### MySQL descriptor delivery
 
 - [x] Request one explicit MySQL scope without serializing credential contents.
@@ -50,7 +56,7 @@
 
 ## Implementation inventory
 
-- `src/client.rs` — typed authorization, MySQL, SimpleFIN, and browser-fill operations plus public errors.
+- `src/client.rs` — typed authorization, session-grant management, MySQL, SimpleFIN, and browser-fill operations plus public errors.
 - `src/descriptor.rs` — owned sealed-descriptor validation.
 - `src/protocol.rs` — minimal versioned MessagePack wire schema.
 - `src/transport.rs` — bounded Unix-socket framing and descriptor receipt.
@@ -58,7 +64,7 @@
 ## Tests asserting this spec
 
 - `src/descriptor.rs` unit tests — CLOEXEC and memfd seal validation.
-- `tests/client.rs` — unlock, MySQL, SimpleFIN, and browser-fill wire requests, responses, typed errors, secrecy, framing, and descriptor delivery.
+- `tests/client.rs` — unlock, session-grant management, MySQL, SimpleFIN, and browser-fill wire requests, responses, typed errors, secrecy, framing, and descriptor delivery.
 
 ## v0.3.0 integration proof
 

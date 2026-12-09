@@ -5,6 +5,9 @@ pub const PROTOCOL_VERSION: u16 = 1;
 pub(crate) const UNLOCK_REQUEST_ID: &str = "secrets-broker-client-unlock";
 pub(crate) const MYSQL_CONFIG_REQUEST_ID: &str = "secrets-broker-client-mysql-config";
 pub(crate) const SIMPLEFIN_TOKEN_REQUEST_ID: &str = "secrets-broker-client-simplefin-token";
+pub(crate) const LIST_SESSION_GRANTS_REQUEST_ID: &str = "secrets-broker-client-list-session-grants";
+pub(crate) const REVOKE_SESSION_GRANT_REQUEST_ID: &str =
+    "secrets-broker-client-revoke-session-grant";
 pub(crate) const BROWSER_FILL_REQUEST_ID: &str = "secrets-broker-client-browser-fill";
 
 #[derive(Serialize)]
@@ -40,6 +43,22 @@ impl<'a> ProtocolRequest<'a> {
         }
     }
 
+    pub(crate) fn list_session_grants(root_ref: &'a str) -> Self {
+        Self {
+            version: PROTOCOL_VERSION,
+            request_id: LIST_SESSION_GRANTS_REQUEST_ID,
+            operation: RequestOperation::ListSessionGrants(ListSessionGrants { root_ref }),
+        }
+    }
+
+    pub(crate) fn revoke_session_grant(root_ref: &'a str, scope: Option<&'a str>) -> Self {
+        Self {
+            version: PROTOCOL_VERSION,
+            request_id: REVOKE_SESSION_GRANT_REQUEST_ID,
+            operation: RequestOperation::RevokeSessionGrant(RevokeSessionGrant { root_ref, scope }),
+        }
+    }
+
     pub(crate) fn browser_fill(scope: &'a str, target_id: &'a str) -> Self {
         Self {
             version: PROTOCOL_VERSION,
@@ -56,6 +75,8 @@ enum RequestOperation<'a> {
     MysqlConfig(MysqlConfig<'a>),
     SimplefinToken(SimplefinToken),
     BrowserFill(BrowserFill<'a>),
+    ListSessionGrants(ListSessionGrants<'a>),
+    RevokeSessionGrant(RevokeSessionGrant<'a>),
 }
 
 #[derive(Serialize)]
@@ -81,6 +102,27 @@ struct BrowserFill<'a> {
     target_id: &'a str,
 }
 
+#[derive(Serialize)]
+#[serde(deny_unknown_fields)]
+struct ListSessionGrants<'a> {
+    root_ref: &'a str,
+}
+
+#[derive(Serialize)]
+#[serde(deny_unknown_fields)]
+struct RevokeSessionGrant<'a> {
+    root_ref: &'a str,
+    scope: Option<&'a str>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct SessionGrant {
+    pub scope: String,
+    pub granted_at: u64,
+    pub label: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ProtocolResponse {
@@ -96,6 +138,8 @@ pub(crate) enum ResponsePayload {
     MysqlConfigReady { fd_count: usize },
     SimplefinTokenReady { fd_count: usize },
     BrowserFilled { filled_count: usize },
+    SessionGrants { grants: Vec<SessionGrant> },
+    SessionGrantRevoked { scopes: Vec<String> },
     Error(ErrorResponse),
 }
 

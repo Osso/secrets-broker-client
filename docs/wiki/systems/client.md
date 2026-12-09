@@ -6,6 +6,8 @@ The crate owns the consumer-side Unix-socket protocol boundary for registered Ru
 
 `Client::request_browser_fill(scope, target_id) -> BrowserFillResult` is the successful browser-fill API; the Rust operation returns `Result<BrowserFillResult, ClientError>`. It sends one registered browser scope and target identifier and expects a plain metadata response containing only `filled_count`. It receives no credential, credential receipt, or descriptor. The response is not a secret-bearing descriptor transfer.
 
+The unreleased session-grant management API adds `Client::list_session_grants(root_ref)` returning `Vec<SessionGrant>` (`scope`, `granted_at` in Unix seconds, `label`) and `Client::revoke_session_grant(root_ref, scope)` returning `ScopeChange` with revoked scopes. `scope` is `Option<&str>`; `None` means all. Both use plain version-1 MessagePack and can only succeed when the broker verifies the immediate caller as the Pi server. Existing clients and operations remain unchanged.
+
 For browser fill, the consumer owns the `Locked` → unlock the exact registered leaf → single retry sequence. The client does not retry automatically, select a broader scope, or authorize a different consumer. The broker remains authoritative for caller identity, registered consumer executable, scope registration, exact browser origin, and selector fill.
 
 Each operation opens one connection, sends one named MessagePack request, shuts down the write side, and validates one response. Browser-fill responses are plain MessagePack; secret-bearing MySQL and SimpleFIN responses use a four-byte big-endian length prefix and `SCM_RIGHTS` descriptor transfer.
